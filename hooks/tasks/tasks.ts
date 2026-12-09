@@ -177,9 +177,15 @@ export function contextOf(shown: readonly Task[], sessionId: string): string {
 }
 
 /** `list_tasks`'s answer. */
-export function listOf(tasks: readonly Task[], nowMs: number): string {
+export function listOf(tasks: readonly Task[], nowMs: number, elsewhere = 0): string {
+  // Shown so Claude doesn't assign them again: they come here once that session ends or goes quiet.
+  const waiting =
+    elsewhere === 0
+      ? ''
+      : `${elsewhere === 1 ? '1 task waits' : `${elsewhere} tasks wait`} in another session of this project; ${elsewhere === 1 ? 'it moves' : 'they move'} here if that session ends or stays quiet for 3 minutes.`
+
   if (tasks.length === 0) {
-    return 'No tasks match.'
+    return ['No tasks match.', waiting].filter(Boolean).join(' ')
   }
 
   return tasks
@@ -193,6 +199,7 @@ export function listOf(tasks: readonly Task[], nowMs: number): string {
         .filter(line => line.trim() !== '')
         .join('\n  ')
     })
+    .concat(waiting === '' ? [] : [waiting])
     .join('\n\n')
 }
 

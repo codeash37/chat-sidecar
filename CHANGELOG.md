@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Tasks for me**: a session takes on the tasks of a session that went quiet after it joined (a quick resume), on its next heartbeat instead of never; `list_tasks` says how many tasks wait in another session of the project instead of only "No tasks match".
+- **Tasks for me**: a session that draws nowhere (the SDK, an IDE agent such as IntelliJ's) no longer takes on other sessions' tasks, which the user could not see there.
+
 ## 0.6.0
 
 - **Subagents**: agents started by another agent (an orchestrator's feature agents, reviewers, testers) sit under its card as rows; finished ones fold to a count, and a row opens the child's full card.
