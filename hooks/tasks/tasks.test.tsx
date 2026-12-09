@@ -679,6 +679,16 @@ describe('the pane and /my-tasks', () => {
     expect(String(((await $.tool.call({ tool: WITHDRAW, id: 1 })) as { result?: unknown }).result)).toContain('Withdrew task #1')
   })
 
+  test('with no surface attached (an Orca chat), assign_task is refused toward AskUserQuestion and nothing is stored', async ($, on) => {
+    seat(on)
+    on('session.surfaces', () => ({ value: [] }))
+    await start($)
+
+    const refused = await $.tool.call(XCODE_TASK)
+    expect((refused as { deny?: string }).deny).toContain('AskUserQuestion')
+    expect(String(((await $.tool.call({ tool: LIST, show: 'open' })) as { result?: unknown }).result)).not.toContain('#1')
+  })
+
   test('the phone, which draws no field, offers Done and a Reject that rejects at once', async ($, on) => {
     const { world, clock } = seat(on)
     await start($)
@@ -2640,9 +2650,6 @@ describe('across sessions', () => {
     expect(String((later as { result?: unknown }).result)).toBe('No tasks match.')
     expect(Object.keys(slotsIn(world.store)).sort()).toEqual(['session-0', 'session-x'])
 
-    // Its own tasks it numbers past theirs.
-    const assigned = await $.tool.call(KEY_TASK)
-    expect(String((assigned as { result?: unknown }).result)).toContain('Assigned task #9')
   })
 
   test('a session that draws nowhere, holding a task it took from another before, takes no more of that one’s', async ($, on) => {
