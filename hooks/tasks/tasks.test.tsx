@@ -2619,6 +2619,51 @@ describe('across sessions', () => {
     expect(world.status).toBe('☐ 1 task for you · /my-tasks')
   })
 
+  test('a session that draws nowhere (the SDK, an IDE agent) takes on no other session’s tasks, at its join or later', async ($, on) => {
+    const { world, clock } = seat(on, {
+      [KEYS.session('session-0')]: { tasks: [ROTATE], seenMs: NOW - 60_000, endedMs: NOW - 60_000, nextId: 8 },
+      [KEYS.session('session-x')]: { tasks: [{ ...ROTATE, id: 8, sessionId: 'session-x' }], seenMs: NOW - 30_000, nextId: 9 },
+    })
+    on('session.surfaces', () => ({ value: [] }))
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+
+    const listed = await $.tool.call({ tool: LIST, show: 'open' })
+    expect(String((listed as { result?: unknown }).result)).toMatch(/^No tasks match\./)
+
+    // Session x goes quiet: still nothing taken on.
+    for (let i = 0; i < 4; i++) {
+      await clock.advance(60_000)
+      await clock.settle()
+    }
+
+    const later = await $.tool.call({ tool: LIST, show: 'open' })
+    expect(String((later as { result?: unknown }).result)).toBe('No tasks match.')
+    expect(Object.keys(slotsIn(world.store)).sort()).toEqual(['session-0', 'session-x'])
+
+    // Its own tasks it numbers past theirs.
+    const assigned = await $.tool.call(KEY_TASK)
+    expect(String((assigned as { result?: unknown }).result)).toContain('Assigned task #9')
+  })
+
+  test('a session that draws nowhere, holding a task it took from another before, takes no more of that one’s', async ($, on) => {
+    const { world, clock } = seat(on, {
+      [MINE]: { tasks: [ROTATE], seenMs: NOW - 60_000, endedMs: NOW - 60_000, nextId: 8 },
+      [KEYS.session('session-0')]: { tasks: [{ ...ROTATE, id: 8, createdMs: 1 }], seenMs: NOW - 10 * 60_000, nextId: 9 },
+    })
+    on('session.surfaces', () => ({ value: [] }))
+    await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+
+    for (let i = 0; i < 4; i++) {
+      await clock.advance(60_000)
+      await clock.settle()
+    }
+
+    const listed = String(((await $.tool.call({ tool: LIST, show: 'open' })) as { result?: unknown }).result)
+    expect(listed).toContain('#7 open')
+    expect(listed).not.toContain('#8 open')
+    expect(slotsIn(world.store)['session-0']?.tasks.map(task => task.id)).toEqual([8])
+  })
+
   test('a live session keeps its tasks however many heartbeats pass', async ($, on) => {
     const { world, clock } = seat(on, { [KEYS.session('session-0')]: { tasks: [ROTATE], seenMs: NOW, nextId: 8 } })
     await start($)

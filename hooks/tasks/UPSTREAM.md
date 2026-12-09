@@ -42,6 +42,7 @@ Not copied: `tests/live/*.py` (they drive a live terminal), `README.md`, `media/
    - `project.ts`: `hasStrays(project, sessionId, nowMs)`: a gone slot holds tasks no one took on.
    - `register.tsx`: `load`'s taking on is `takeOn($)`; for a session already loaded it uses its own slot as held and keeps every task it is done with. `sync` runs it when `hasStrays`, unless the session ended or wakes from sleep (last read/write 2+ heartbeats old), and resolves `joined`.
    - `list_tasks` beats first while `live.elsewhere > 0`, and `listOf(tasks, nowMs, elsewhere)` adds how many tasks wait in another session.
+   - A session whose `$.session.surfaces()` is empty (the SDK, an IDE agent) takes on no other session's tasks: `adopt` takes `kept`, the slots to leave, and `sync` skips adoption there.
 
 ## Taking a later upstream version
 

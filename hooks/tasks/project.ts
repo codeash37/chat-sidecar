@@ -401,8 +401,18 @@ export type Adoption = {
  *
  * A session taking the project on as it ends (`isEnding`) takes nothing from
  * a quiet one, which may come back: the next session to start takes it on.
+ * Nor does it take the slots in `kept` (a session that draws nowhere leaves
+ * other sessions' tasks for one the user sees).
  */
-export function adopt(project: Project, sessionId: string, nowMs: number, known: readonly number[] = [], isEnding = false, holder: string | null = null): Adoption {
+export function adopt(
+  project: Project,
+  sessionId: string,
+  nowMs: number,
+  known: readonly number[] = [],
+  isEnding = false,
+  holder: string | null = null,
+  kept: readonly string[] = [],
+): Adoption {
   const all = project.all
   const rank = (id: string) => (id === sessionId ? 0 : id === holder ? 1 : 2)
   const ids = Object.keys(all).sort((a, b) => rank(a) - rank(b))
@@ -418,7 +428,7 @@ export function adopt(project: Project, sessionId: string, nowMs: number, known:
   for (const id of ids) {
     const slot = all[id]!
 
-    if (id !== sessionId && (!isGone(slot, nowMs) || (isEnding && slot.endedMs === undefined))) {
+    if (id !== sessionId && (kept.includes(id) || !isGone(slot, nowMs) || (isEnding && slot.endedMs === undefined))) {
       continue
     }
 
