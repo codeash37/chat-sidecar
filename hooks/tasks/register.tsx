@@ -463,6 +463,14 @@ export const registerTasks = (on: Parameters<Register>[0], options?: Parameters<
       return { deny: 'The user turned the chat sidecar off, so they would not see a task. Ask them in your reply instead.' }
     }
 
+    // chat-sidecar: no app draws the sidecar (a -p run, or an SDK host that draws no mod panes, such as an Orca chat).
+    // An engine that can't say keeps assigning as before.
+    if ((await $.session.surfaces().catch(() => undefined))?.length === 0) {
+      return {
+        deny: 'Nothing shows the chat sidecar in this session (it runs in an app that draws no mod panes, such as an Orca chat), so the user would not see a task. Ask them with AskUserQuestion, or in your reply, instead.',
+      }
+    }
+
     const ask = parseAsk(e as unknown as Record<string, unknown>)
 
     if ('error' in ask) {

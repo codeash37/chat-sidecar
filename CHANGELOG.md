@@ -4,6 +4,7 @@
 
 - **Tasks for me**: a session takes on the tasks of a session that went quiet after it joined (a quick resume), on its next heartbeat instead of never; `list_tasks` says how many tasks wait in another session of the project instead of only "No tasks match".
 - **Tasks for me**: a session that draws nowhere (the SDK, an IDE agent such as IntelliJ's) no longer takes on other sessions' tasks, which the user could not see there.
+- **Tasks for me**: in a session where nothing draws the sidecar (an Orca chat tab, a `-p` run), `assign_task` is refused and Claude is told to ask with `AskUserQuestion` instead, so no task is left where the user can't see it.
 
 ## 0.6.0
 
