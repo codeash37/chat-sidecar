@@ -13,7 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # shortcut: tracks the latest Claude Code; pin a version if an engine update breaks the build
-      - run: npm install -g @anthropic-ai/claude-code
+      # shortcut: pinned to 2.1.317, the last engine CI passed on; 2.1.340 fails six tests (press timing, ui.focus),
+      # unpin once the six affected tests are updated
+      - run: npm install -g @anthropic-ai/claude-code@2.1.317
       - run: claude plugin validate .
       - run: claude plugin test .
