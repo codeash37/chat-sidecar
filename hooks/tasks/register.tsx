@@ -50,6 +50,7 @@ import {
   elsewhereIn,
   floorOf,
   hasLegacyPeer,
+  hasStrays,
   isEmptyEdit,
   isSameTask,
   isSlot,
@@ -521,7 +522,8 @@ export const registerTasks = (on: Parameters<Register>[0], options?: Parameters<
       return { deny: MOVING }
     }
 
-    await wake($)
+    // With tasks waiting in another session, reads the project now: one gone quiet since the last heartbeat hands them here first.
+    await (live.elsewhere > 0 ? beat($, false) : wake($))
     const args = e as unknown as Record<string, unknown>
     const id = typeof args['id'] === 'number' ? args['id'] : undefined
     const scope = args['show'] === 'open' || args['show'] === 'all' ? args['show'] : 'updates'
@@ -546,7 +548,7 @@ export const registerTasks = (on: Parameters<Register>[0], options?: Parameters<
       await claim($, task => picked.some(one => one.id === task.id && one.update === 'pending'))
     }
 
-    return { result: listOf(picked, await $.clock.now()) }
+    return { result: listOf(picked, await $.clock.now(), id === undefined ? live.elsewhere : 0) }
   })
 
   on('tool.call', { tool: WITHDRAW }, async ($, e) => {
@@ -1149,6 +1151,15 @@ async function load($: EngineInterface) {
     return
   }
 
+  await takeOn($)
+}
+
+/**
+ * `load`'s taking on, also run by `sync` for a session already loaded once
+ * another slot of the project has gone (a quick resume leaves the old slot
+ * fresh at the join): it then holds for itself, and keeps every task it is done with.
+ */
+async function takeOn($: EngineInterface) {
   const nowMs = await $.clock.now()
   const stored = await readProject($)
   const holder = await read($, loadedFor)
@@ -1167,8 +1178,10 @@ async function load($: EngineInterface) {
   // is done with, which no slot holds, stay in it, with the numbers its
   // Claude knows them by.
   await update($, tasks, current => {
-    const done = current.filter(task => task.sessionId === live.sessionId && !isShown(task))
-    project = withHeld(stored, holder, slotFrom(current, notes, count, nowMs), nowMs)
+    const isOwn = holder === live.sessionId
+    const done = current.filter(task => (isOwn || task.sessionId === live.sessionId) && !isShown(task))
+    const slot = slotFrom(current, notes, count, nowMs)
+    project = isOwn ? withSlots(stored, { [live.sessionId]: slot }) : withHeld(stored, holder, slot, nowMs)
     adoption = adopt(project, live.sessionId, nowMs, done.map(task => task.id), live.endedMs !== undefined, holder)
     moves = adoption.renumbered.filter(({ task }) => current.some(one => isSameTask(one, task))).map(({ task, id }) => ({ from: task.id, to: id }))
     arrived = adoption.adopted.filter(task => !current.some(one => isSameTask(one, task)) && !moves.some(move => move.to === task.id))
@@ -1367,6 +1380,14 @@ async function sync($: EngineInterface, isWriting = true): Promise<Synced> {
   } catch {
     // What it let go of stands, and the caller redraws it: the next
     // heartbeat makes the writes.
+  }
+
+  // A session that went quiet after this one joined (a quick resume, a
+  // compaction): its tasks would otherwise wait for the next join. An ending
+  // session leaves them to the next one.
+  if (live.endedMs === undefined && hasStrays(project, own, nowMs)) {
+    await takeOn($)
+    return 'joined'
   }
 
   return isLost ? 'lost' : 'same'

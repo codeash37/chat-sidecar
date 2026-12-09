@@ -311,6 +311,11 @@ export function elsewhereIn(project: Project, sessionId: string, nowMs: number):
     .reduce((sum, [id, slot]) => sum + heldIn(project, id, slot).length, 0)
 }
 
+/** Whether another session of the project that is gone holds tasks no one took on: `adopt` would take them. */
+export function hasStrays(project: Project, sessionId: string, nowMs: number): boolean {
+  return Object.entries(project.all).some(([id, slot]) => id !== sessionId && isGone(slot, nowMs) && heldIn(project, id, slot).length > 0)
+}
+
 /** One note of what was taken from a session, from two: the tasks of both, the later time, ended only if both say so. */
 function merged(one: Took | undefined, other: Took): Took {
   if (one === undefined) {

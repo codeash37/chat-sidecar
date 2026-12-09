@@ -2384,7 +2384,8 @@ describe('across sessions', () => {
 
     await $.tool.call(KEY_TASK)
     await $.tool.call(XCODE_TASK)
-    // Session 2 took #2 on, and has ended since: nothing in another session to count.
+    // Session 2 took #2 on, and has ended since, #2 still open: the heartbeat lets it go, then takes it back,
+    // as the next join would, nothing in another session to count.
     takeOn(world.store, [2])
     world.store[KEYS.session('session-2')] = { ...(world.store[KEYS.session('session-2')] as object), endedMs: NOW }
     world.isWriteFailing = true
@@ -2392,7 +2393,7 @@ describe('across sessions', () => {
     await clock.settle()
 
     expect(world.toasts.at(-1)).toBe('Another session in this project took on task #2 while this one was away. Answer it there.')
-    expect(world.status).toBe('☐ 1 task for you · /my-tasks')
+    expect(world.status).toBe('☐ 2 tasks for you · /my-tasks')
   })
 
   test('a press while a heartbeat lets tasks go is kept', async ($, on) => {
@@ -2531,6 +2532,64 @@ describe('across sessions', () => {
 
     expect(slotsIn(world.store)['session-1']?.seenMs).toBe(NOW + 60_000)
     expect(world.status).toBe('☐ 1 task for you · /my-tasks · 1 task in another session')
+  })
+
+  test('a session resumed quickly takes on the old one’s tasks on a later heartbeat, once that one goes quiet', async ($, on) => {
+    // The old session's slot is still fresh as this one joins: its tasks wait there.
+    const { world, clock } = seat(on, { [KEYS.session('session-0')]: { tasks: [ROTATE], seenMs: NOW - 30_000, nextId: 8 } })
+    await start($)
+
+    expect(world.status).toBe('1 task in another session')
+    const listed = await $.tool.call({ tool: LIST, show: 'open' })
+    expect(String((listed as { result?: unknown }).result)).toBe(
+      'No tasks match. 1 task waits in another session of this project; it moves here if that session ends or stays quiet for 3 minutes.',
+    )
+
+    // Two heartbeats: still fresh enough, still there.
+    for (let i = 0; i < 2; i++) {
+      await clock.advance(60_000)
+      await clock.settle()
+    }
+
+    expect(world.status).toBe('1 task in another session')
+
+    // The third finds it quiet past STALE_MS and takes its task on.
+    await clock.advance(60_000)
+    await clock.settle()
+
+    expect(world.status).toBe('☐ 1 task for you · /my-tasks')
+    const later = await $.tool.call({ tool: LIST, show: 'open' })
+    expect(String((later as { result?: unknown }).result)).toContain('#7 open')
+    expect(slotsIn(world.store)['session-1']?.took).toEqual({ 'session-0': { tasks: [refOf(ROTATE)], atMs: NOW + 180_000 } })
+
+    // Taken once: the next heartbeats take nothing more.
+    await clock.advance(60_000)
+    await clock.settle()
+    expect(world.status).toBe('☐ 1 task for you · /my-tasks')
+  })
+
+  test('list_tasks takes on at once the tasks of a session that went quiet since the last heartbeat', async ($, on) => {
+    const { world, clock } = seat(on, { [KEYS.session('session-0')]: { tasks: [ROTATE], seenMs: NOW - 150_000, nextId: 8 } })
+    await start($)
+    expect(world.status).toBe('1 task in another session')
+
+    await clock.advance(40_000)
+    const listed = await $.tool.call({ tool: LIST, show: 'open' })
+    expect(String((listed as { result?: unknown }).result)).toContain('#7 open')
+  })
+
+  test('a live session keeps its tasks however many heartbeats pass', async ($, on) => {
+    const { world, clock } = seat(on, { [KEYS.session('session-0')]: { tasks: [ROTATE], seenMs: NOW, nextId: 8 } })
+    await start($)
+
+    for (let i = 1; i <= 5; i++) {
+      world.store[KEYS.session('session-0')] = { tasks: [ROTATE], seenMs: NOW + i * 60_000 - 1_000, nextId: 8 }
+      await clock.advance(60_000)
+      await clock.settle()
+    }
+
+    expect(world.status).toBe('1 task in another session')
+    expect(slotsIn(world.store)['session-1']).toBeUndefined()
   })
 
   test('assigning reads the project and writes the slot once', async ($, on) => {
