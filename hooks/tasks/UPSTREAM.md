@@ -7,7 +7,7 @@ The task part of chat-sidecar comes from [tzafrir/human-in-the-loop](https://git
 | Here | Upstream |
 | --- | --- |
 | `register.tsx` | `hooks/register.tsx` |
-| `project.ts`, `text.ts` | `hooks/` (unchanged apart from the header and the `../../types` import) |
+| `project.ts`, `text.ts` | `hooks/` (unchanged apart from the header, the `../../types` import and change 8) |
 | `tasks.ts` | `hooks/tasks.ts` (texts: the label `(Tasks for me)`, where the user sees tasks) |
 | `pane.ts` | `hooks/pane.ts` (trimmed by change 7: no row sizing, no hotkeys, `answeredOf` added) |
 | `tasks.test.tsx` | `tests/register.test.tsx` |
@@ -37,6 +37,11 @@ Not copied: `tests/live/*.py` (they drive a live terminal), `README.md`, `media/
    - The label "(Human in the loop)" in the messages to Claude (`messageOf`, `digestOf`, `contextOf`) reads "(Tasks for me)", and the context block is named `tasksForMe`.
 
    Upstream changes to the pane's drawing no longer apply; `tasks.ts`, `project.ts`, `text.ts` and the send logic in `register.tsx` still follow upstream.
+
+8. **Adoption on the heartbeat (2026-12-09).** Upstream adopts only as a session joins, so a slot still fresh at the join (a quick resume) kept its tasks for good.
+   - `project.ts`: `hasStrays(project, sessionId, nowMs)`: a gone slot holds tasks no one took on.
+   - `register.tsx`: `load`'s taking on is `takeOn($)`; for a session already loaded it uses its own slot as held and keeps every task it is done with. `sync` runs it when `hasStrays`, unless the session ended or wakes from sleep (last read/write 2+ heartbeats old), and resolves `joined`.
+   - `list_tasks` beats first while `live.elsewhere > 0`, and `listOf(tasks, nowMs, elsewhere)` adds how many tasks wait in another session.
 
 ## Taking a later upstream version
 

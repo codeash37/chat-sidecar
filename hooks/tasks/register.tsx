@@ -1354,6 +1354,8 @@ async function sync($: EngineInterface, isWriting = true): Promise<Synced> {
   }
 
   const nowMs = await $.clock.now()
+  // Back from sleep: another session that slept too looks quiet until it beats again.
+  const isWaking = nowMs - Math.max(live.writtenMs, live.readMs) >= 2 * HEARTBEAT_MS
   const stored = await readProject($)
   const own = live.sessionId
   // With the session's own slot as it holds it: the store may not have its
@@ -1384,8 +1386,8 @@ async function sync($: EngineInterface, isWriting = true): Promise<Synced> {
 
   // A session that went quiet after this one joined (a quick resume, a
   // compaction): its tasks would otherwise wait for the next join. An ending
-  // session leaves them to the next one.
-  if (live.endedMs === undefined && hasStrays(project, own, nowMs)) {
+  // session leaves them to the next one; one waking waits a heartbeat.
+  if (live.endedMs === undefined && !isWaking && hasStrays(project, own, nowMs)) {
     await takeOn($)
     return 'joined'
   }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Tasks for me**: a session takes on the tasks of a session that went quiet after it joined (a quick resume), on its next heartbeat instead of never; `list_tasks` says how many tasks wait in another session of the project instead of only "No tasks match".
+
 ## 0.6.0
 
 - **Subagents**: agents started by another agent (an orchestrator's feature agents, reviewers, testers) sit under its card as rows; finished ones fold to a count, and a row opens the child's full card.

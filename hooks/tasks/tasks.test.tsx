@@ -2578,6 +2578,47 @@ describe('across sessions', () => {
     expect(String((listed as { result?: unknown }).result)).toContain('#7 open')
   })
 
+  test('a session waking from sleep takes nothing on that first heartbeat: the other session slept too, and beats again', async ($, on) => {
+    const { world, clock } = seat(on, { [KEYS.session('session-0')]: { tasks: [ROTATE], seenMs: NOW, nextId: 8 } })
+    await start($)
+
+    // Both asleep: neither has read nor written since.
+    world.isStoreFailing = true
+    await clock.advance(10 * 60_000)
+    await clock.settle()
+    world.isStoreFailing = false
+
+    // Session 0 looks quiet, but this one only just woke: nothing taken on.
+    await clock.advance(60_000)
+    await clock.settle()
+    expect(world.status).toBeUndefined()
+    expect(slotsIn(world.store)['session-1']).toBeUndefined()
+
+    // Session 0 woke too and beat: its task stays with it.
+    world.store[KEYS.session('session-0')] = { tasks: [ROTATE], seenMs: NOW + 11 * 60_000 + 10_000, nextId: 8 }
+    await clock.advance(60_000)
+    await clock.settle()
+    expect(world.status).toBe('1 task in another session')
+  })
+
+  test('a session awake again takes on a slot still quiet a heartbeat after it woke', async ($, on) => {
+    const { world, clock } = seat(on, { [KEYS.session('session-0')]: { tasks: [ROTATE], seenMs: NOW, nextId: 8 } })
+    await start($)
+
+    world.isStoreFailing = true
+    await clock.advance(10 * 60_000)
+    await clock.settle()
+    world.isStoreFailing = false
+
+    await clock.advance(60_000)
+    await clock.settle()
+    expect(world.status).toBeUndefined()
+
+    await clock.advance(60_000)
+    await clock.settle()
+    expect(world.status).toBe('☐ 1 task for you · /my-tasks')
+  })
+
   test('a live session keeps its tasks however many heartbeats pass', async ($, on) => {
     const { world, clock } = seat(on, { [KEYS.session('session-0')]: { tasks: [ROTATE], seenMs: NOW, nextId: 8 } })
     await start($)
