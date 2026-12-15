@@ -769,7 +769,7 @@ The tasks module declares its own atoms on these keys with these exact value typ
 Keys this part of the host uses (names may change only if no kept module or kept test relies on them; none does):
 - `listeners`: `Shaped<Listener[]>` (atom with a shape tag).
 - `git`: `GitInfo | null`.
-- `bgOpen`: `number | null`; `bgHideIdle`: `boolean`.
+- `bgOpen`: `number | null`; `bgHideIdle`: `boolean` (true by default); `bgFolded`: list of folded heading ids.
 - Shared with other parts: `off`, `folded` (includes `tasks` when Tasks for me is folded), `settings` (`open` flag of the settings screen), `autoOpened`.
 
 The engine accepts `read`/`update` only on an atom declared as a `const` in the same file. So the host declares its own atom on `{ plugin: 'chat-sidecar', key: 'tasks' }` (same initial empty list) as a read-only mirror of the tasks module's, and its own atom for every other key it touches; it never imports the tasks module's atoms. `background.ts` cannot write state for the same reason: it returns the list and the host writes it.
@@ -865,13 +865,13 @@ The host shows no toast on this path.
 ### Acceptance
 
 1. Given default settings on Windows, when the session starts and 60 s pass, then the port scan ran once at start and once per 10 s, the process scan at 0, 30 and 60 s, and a second session start in the same module added no timer.
-2. Given a server listening on 8090 (java.exe) and nothing on the other default ports, when the pane draws, then the Background header reads `1 of 5 up`, chip `bg-port-8090` reads `:8090 ●` and an age, chip `bg-port-8091` reads `:8091 ○`, and the label `frontend` is drawn though nothing runs there.
+2. Given a server listening on 8090 (java.exe) and nothing on the other default ports, when the pane draws, then the Background header reads `1 of 5 up`, chip `bg-port-8090` reads `:8090 ●` and an age, chip `bg-port-8091` reads `:8091 ○`, and the label `frontend` is named though nothing runs there (in the folded idle line).
 3. Given 4200 held by svchost.exe, when the pane draws, then the header reads `1 of 5 up · 1 ⚠` and the chip reads `:4200 ⚠ svchost`; when it is pressed, the details say `svchost.exe holds the port, so the frontend server cannot start on it.` and no link is shown.
 4. Given the 8090 server is up, when its chip is pressed, then `:8090 · java.exe · pid <pid>` and a link to `http://localhost:8090` show; when pressed again, they close.
 5. Given a port labelled `debug` is up, then its label and dot use the `permission` colour and its details have no link.
-6. Given every port idle, when `bg-idle` is pressed, then idle groups disappear and the button reads `▸ <n> idle`; pressed again it reads `▾ hide <n> idle` and the groups return.
-7. Given three surefire forks running, then a `Tests` heading and a row `backend tests (surefire) ×3` show; after 16 minutes its age is in the warning colour, after 31 minutes in the error colour and bold, while a server of the same age stays dim.
-8. Given a remembered surefire total of 40 and 30 tests done, with `barStyle` segments, then the run row shows the bar `▰▰▰▰▰▰▰▰▱▱` and `30/40`; with no remembered total it shows only the count.
+6. Given every port idle, then a plain heading `▾ Servers · 0 of 5 up` shows and the idle groups are folded into `▸ 3 idle: frontend, debug, backend`; when `bg-idle` is pressed it reads `▾ 3 idle` and the groups show under it; when `bg-fold-servers` is pressed the heading reads `▸ Servers · 0 of 5 up` and nothing shows under it.
+7. Given three surefire forks running, then a heading `▾ Tests · 1 running` on a blue row (folded and back by `bg-fold-tests`) and a row `backend tests (surefire) ×3` show; after 16 minutes its age is in the warning colour, after 31 minutes in the error colour and bold, while a server of the same age stays dim.
+8. Given `mvn test` with one surefire fork, a remembered total of 40 and 30 tests done, with `barStyle` segments, then `Tests · 1 running` shows one row `mvn test` with `└ surefire ·`, the bar `▰▰▰▰▰▰▰▰▱▱` and `30/40 tests` under it, and no row `backend tests (surefire)`; with no remembered total it shows `30 tests done`.
 9. Given switches.json turns the mod off before the session starts, when 60 s pass, then no netstat, ss, PowerShell, ps or git command ran.
 10. Given `showBackground` off, then no port scan runs and the section is not drawn.
 11. Given a worktree on `feat1` created from `main`, when the session starts, then the Git section shows `feat1` in its header, `Base` main, `Worktree` yes and the main repo path; after 60 s exactly one more git command ran; a main-chat `git switch main` Bash call causes one more read; a subagent's git call causes none.
@@ -888,6 +888,6 @@ The host shows no toast on this path.
 22. Given a draft typed in an answer field, when the section is folded and unfolded, or the settings screen is opened and closed, or the pane is hidden and brought back with `/my-tasks`, then the field still holds the draft (host calls `tasksUndrawn` and `tasksBeforeOpen` as specified).
 23. Given no draft and no open field, when tasks are assigned and `/my-tasks` runs, then the host never asked which panes are open.
 24. Given an AbovePrompt render with `isWorking` true and then false, then the tasks module learned both values and the lower hooks' element is still in the drawing.
-25. Given a module reload, then `listeners`, `git`, `bgOpen`, `bgHideIdle` and all task keys keep their values; timers are created anew once.
+25. Given a module reload, then `listeners`, `git`, `bgOpen`, `bgHideIdle`, `bgFolded` and all task keys keep their values; timers are created anew once.
 
 `hooks/tasks/tasks.test.tsx`, `hooks/parse.test.ts`, `hooks/git.test.ts` and `hooks/barstyle.test.ts` must pass unchanged.

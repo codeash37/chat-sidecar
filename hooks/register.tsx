@@ -1298,9 +1298,18 @@ async function backgroundSection($: EngineInterface, v: View): Promise<{ count: 
     const hasTotal = p !== undefined && total !== undefined && p.done <= total
     return (
       <Box key={`run-more-${r.key}`} flexDirection="row" columnGap={1} paddingLeft={2}>
-        {lead ? <Text dimColor wrap="truncate-end">{lead}</Text> : null}
+        {/* in a narrow pane the lead is cut first: the bar and the count stay whole */}
+        {lead ? (
+          <Box flexShrink={1}>
+            <Text dimColor wrap="truncate-end">{lead}</Text>
+          </Box>
+        ) : null}
         {hasTotal ? cellsEl(els, planCells(cfg.barStyle, { done: p.done, total, isLive: false, barW: 10, tick: 0, palette }), `bar-${r.key}`) : null}
-        {p ? <Text dimColor>{hasTotal ? `${p.done}/${total} tests` : `${p.done} tests done`}</Text> : null}
+        {p ? (
+          <Box flexShrink={0}>
+            <Text dimColor>{hasTotal ? `${p.done}/${total} tests` : `${p.done} tests done`}</Text>
+          </Box>
+        ) : null}
       </Box>
     )
   }
