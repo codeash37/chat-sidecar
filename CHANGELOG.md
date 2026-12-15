@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Background**: grouped like Subagents, under foldable `Servers` and `Tests` headings (Tests filled blue while a run is on). Groups with nothing up start folded into one line that names them; a surefire run sits under the `mvn test` that started it; test counts read `30/40 tests` or `30 tests done` instead of a bare number.
+
 ## 0.7.0
 
 - **Tasks for me**: a session takes on the tasks of a session that went quiet after it joined (a quick resume), on its next heartbeat instead of never; `list_tasks` says how many tasks wait in another session of the project instead of only "No tasks match".

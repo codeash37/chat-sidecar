@@ -691,7 +691,15 @@ Terms: "the pane" = the side pane with id `chat-sidecar`, title `Sidecar`. "off"
 #### 2.4 Drawing (pane section `background`, title `Background`)
 Entries with a port are servers; entries without one are test runs.
 
-Port groups (one block per group from the port grouping, in group order):
+Group headings, drawn as the Subagents group headings (part 2, 1.4): a plain button with the fold arrow (`▾` open,
+`▸` folded) and the title padded across the row. Element ids `bg-head-<id>` (the row) and `bg-fold-<id>` (the arrow);
+pressing the arrow toggles `<id>` in state key `bgFolded` (a list); a folded heading draws nothing under it.
+- `Servers · <up> of <all> up` (plus ` · <n> ⚠` as in the header), plain bold, only when ports are watched. Id `servers`.
+- `Tests · <n> running`, white bold on a filled blue row, only when at least one run is drawn (n counts drawn runs,
+  a nested surefire run not counted). Id `tests`.
+Rows under a heading are indented 2 columns.
+
+Port groups (under `Servers`; groups with something up or foreign first, in group order, then the idle ones):
 - A row: the label in a column as wide as the longest label (at most 12, truncated at the end), coloured with the theme colour `permission` when the label is `debug`; then one chip per port, wrapped as needed, two columns apart.
 - Chip = a plain button with element id `bg-port-<port>`, text:
   - up: `:<port> ●` then a space and the age (`ago(minutes)`); the dot is coloured `success`, or `permission` for the `debug` label. Example `:8090 ● 3h05m`.
@@ -703,15 +711,16 @@ Port groups (one block per group from the port grouping, in group order):
   - without: `:<port> · nothing listening`, dim;
   - foreign also: `<image> holds the port, so the <label> server cannot start on it.` in colour `warning`, wrapped;
   - up and label not `debug`, and the surface offers a `Link` element: a link to `http://localhost:<port>`. No link for idle or foreign ports.
-- Idle groups: a group is idle when every port in it is idle (a foreign port makes it not idle). When at least one group is idle, a plain dim button `bg-idle` follows the groups: `▾ hide <n> idle` while shown, `▸ <n> idle` while hidden; pressing toggles state key `bgHideIdle`. While hidden, idle groups are not drawn.
+- Idle groups: a group is idle when every port in it is idle (a foreign port makes it not idle). When at least one group is idle, a plain dim button `bg-idle` follows the other groups and heads the idle ones: `▸ <n> idle: <labels, comma-separated>` while hidden (truncated), `▾ <n> idle` while shown, the idle groups under it; pressing toggles state key `bgHideIdle`, true (hidden) by default.
 
-Test runs (after the groups):
-- A dim bold heading `Tests`, only when at least one run exists.
-- One row per run: a `◐` in colour `suggestion`; the text `<label>` plus ` ×<count>` when count > 1 (truncated); when progress has a total and done ≤ total, a 10-cell bar from `planCells` in the configured `barStyle` with the configured band colour's palette, not live, tick 0; then dim progress text `<done>/<total>` (when the total applies) or `<done>`; then the age as above.
+Test runs (under `Tests`):
+- A `surefire` run while an `mvn test` run exists is the same Maven run: it is drawn under the `mvn test` row, not as a run of its own.
+- One row per run: a `◐` in colour `suggestion`; the text `<label>` plus ` ×<count>` when count > 1 (truncated); the age as above, right-aligned.
+- Under a row, indented 2, when it has something to say: for `mvn test` with a nested surefire run, dim `└ surefire` plus ` ×<count>` when count > 1, plus ` ·` when it has progress; for a surefire run of its own, nothing before the progress. Then the progress of the surefire run, if any: when it has a total and done ≤ total, a 10-cell bar from `planCells` in the configured `barStyle` with the configured band colour's palette, not live, tick 0 (element id `bar-<key>`), and dim `<done>/<total> tests`; else dim `<done> tests done`. Example `└ surefire ×3 · ▰▰▰▰▰▰▰▰▱▱ 30/40 tests`.
 
 Header right text:
 - When any port is watched: `<up> of <all> up`, plus ` · <n> ⚠` when n > 0 ports are foreign. Example `1 of 5 up · 1 ⚠`.
-- Else, when runs exist: the number of runs. Else empty.
+- Else, when runs exist: the number of drawn runs (as in the `Tests` heading). Else empty.
 
 Empty state: no groups (no watched ports) and no runs: dim `Nothing running in the background.` With watched ports configured the groups always show (all idle when nothing runs).
 
@@ -736,7 +745,7 @@ Section visibility: drawn when `showBackground` is on; foldable by its header li
   - `Worktree`: `yes` or `no`.
   - `Main repo`: only when known; the path with the home folder replaced by `~`, cut at the end with an ellipsis to the larger of 8 and (inner width − 11) characters; the text element also truncates from the start if it still overflows.
 
-Element ids `bg-port-<port>`, `bg-idle`, `git-base`, `git-worktree`, `git-main` (and a details container per open port) are not used by any kept test; they are the ids the rewritten register tests should use.
+Element ids `bg-port-<port>`, `bg-idle`, `bg-head-<id>`, `bg-fold-<id>`, `git-base`, `git-worktree`, `git-main` (and a details container per open port) are not used by any kept test; they are the ids the rewritten register tests should use.
 
 ---
 
@@ -760,7 +769,7 @@ The tasks module declares its own atoms on these keys with these exact value typ
 Keys this part of the host uses (names may change only if no kept module or kept test relies on them; none does):
 - `listeners`: `Shaped<Listener[]>` (atom with a shape tag).
 - `git`: `GitInfo | null`.
-- `bgOpen`: `number | null`; `bgHideIdle`: `boolean`.
+- `bgOpen`: `number | null`; `bgHideIdle`: `boolean` (true by default); `bgFolded`: list of folded heading ids.
 - Shared with other parts: `off`, `folded` (includes `tasks` when Tasks for me is folded), `settings` (`open` flag of the settings screen), `autoOpened`.
 
 The engine accepts `read`/`update` only on an atom declared as a `const` in the same file. So the host declares its own atom on `{ plugin: 'chat-sidecar', key: 'tasks' }` (same initial empty list) as a read-only mirror of the tasks module's, and its own atom for every other key it touches; it never imports the tasks module's atoms. `background.ts` cannot write state for the same reason: it returns the list and the host writes it.
@@ -856,13 +865,13 @@ The host shows no toast on this path.
 ### Acceptance
 
 1. Given default settings on Windows, when the session starts and 60 s pass, then the port scan ran once at start and once per 10 s, the process scan at 0, 30 and 60 s, and a second session start in the same module added no timer.
-2. Given a server listening on 8090 (java.exe) and nothing on the other default ports, when the pane draws, then the Background header reads `1 of 5 up`, chip `bg-port-8090` reads `:8090 ●` and an age, chip `bg-port-8091` reads `:8091 ○`, and the label `frontend` is drawn though nothing runs there.
+2. Given a server listening on 8090 (java.exe) and nothing on the other default ports, when the pane draws, then the Background header reads `1 of 5 up`, chip `bg-port-8090` reads `:8090 ●` and an age, chip `bg-port-8091` reads `:8091 ○`, and the label `frontend` is named though nothing runs there (in the folded idle line).
 3. Given 4200 held by svchost.exe, when the pane draws, then the header reads `1 of 5 up · 1 ⚠` and the chip reads `:4200 ⚠ svchost`; when it is pressed, the details say `svchost.exe holds the port, so the frontend server cannot start on it.` and no link is shown.
 4. Given the 8090 server is up, when its chip is pressed, then `:8090 · java.exe · pid <pid>` and a link to `http://localhost:8090` show; when pressed again, they close.
 5. Given a port labelled `debug` is up, then its label and dot use the `permission` colour and its details have no link.
-6. Given every port idle, when `bg-idle` is pressed, then idle groups disappear and the button reads `▸ <n> idle`; pressed again it reads `▾ hide <n> idle` and the groups return.
-7. Given three surefire forks running, then a `Tests` heading and a row `backend tests (surefire) ×3` show; after 16 minutes its age is in the warning colour, after 31 minutes in the error colour and bold, while a server of the same age stays dim.
-8. Given a remembered surefire total of 40 and 30 tests done, with `barStyle` segments, then the run row shows the bar `▰▰▰▰▰▰▰▰▱▱` and `30/40`; with no remembered total it shows only the count.
+6. Given every port idle, then a plain heading `▾ Servers · 0 of 5 up` shows and the idle groups are folded into `▸ 3 idle: frontend, debug, backend`; when `bg-idle` is pressed it reads `▾ 3 idle` and the groups show under it; when `bg-fold-servers` is pressed the heading reads `▸ Servers · 0 of 5 up` and nothing shows under it.
+7. Given three surefire forks running, then a heading `▾ Tests · 1 running` on a blue row (folded and back by `bg-fold-tests`) and a row `backend tests (surefire) ×3` show; after 16 minutes its age is in the warning colour, after 31 minutes in the error colour and bold, while a server of the same age stays dim.
+8. Given `mvn test` with one surefire fork, a remembered total of 40 and 30 tests done, with `barStyle` segments, then `Tests · 1 running` shows one row `mvn test` with `└ surefire ·`, the bar `▰▰▰▰▰▰▰▰▱▱` and `30/40 tests` under it, and no row `backend tests (surefire)`; with no remembered total it shows `30 tests done`.
 9. Given switches.json turns the mod off before the session starts, when 60 s pass, then no netstat, ss, PowerShell, ps or git command ran.
 10. Given `showBackground` off, then no port scan runs and the section is not drawn.
 11. Given a worktree on `feat1` created from `main`, when the session starts, then the Git section shows `feat1` in its header, `Base` main, `Worktree` yes and the main repo path; after 60 s exactly one more git command ran; a main-chat `git switch main` Bash call causes one more read; a subagent's git call causes none.
@@ -879,6 +888,6 @@ The host shows no toast on this path.
 22. Given a draft typed in an answer field, when the section is folded and unfolded, or the settings screen is opened and closed, or the pane is hidden and brought back with `/my-tasks`, then the field still holds the draft (host calls `tasksUndrawn` and `tasksBeforeOpen` as specified).
 23. Given no draft and no open field, when tasks are assigned and `/my-tasks` runs, then the host never asked which panes are open.
 24. Given an AbovePrompt render with `isWorking` true and then false, then the tasks module learned both values and the lower hooks' element is still in the drawing.
-25. Given a module reload, then `listeners`, `git`, `bgOpen`, `bgHideIdle` and all task keys keep their values; timers are created anew once.
+25. Given a module reload, then `listeners`, `git`, `bgOpen`, `bgHideIdle`, `bgFolded` and all task keys keep their values; timers are created anew once.
 
 `hooks/tasks/tasks.test.tsx`, `hooks/parse.test.ts`, `hooks/git.test.ts` and `hooks/barstyle.test.ts` must pass unchanged.

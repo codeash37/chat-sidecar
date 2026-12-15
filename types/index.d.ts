@@ -181,9 +181,10 @@ declare module 'claude-code' {
       listeners: Shaped<Listener[]>
       /** The Git section's facts for the session's folder; null outside a repo or with the section off. */
       git: GitInfo | null
-      /** Background: the port whose details are open, and whether groups with nothing up are folded away. */
+      /** Background: the port whose details are open, whether groups with nothing up are folded away, and the folded headings (`servers`, `tests`). */
       bgOpen: number | null
       bgHideIdle: boolean
+      bgFolded: readonly string[]
       /** switches.json mirrored: the mod is off, the pane is hidden. */
       off: boolean
       hidden: boolean
