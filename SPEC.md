@@ -691,7 +691,15 @@ Terms: "the pane" = the side pane with id `chat-sidecar`, title `Sidecar`. "off"
 #### 2.4 Drawing (pane section `background`, title `Background`)
 Entries with a port are servers; entries without one are test runs.
 
-Port groups (one block per group from the port grouping, in group order):
+Group headings, drawn as the Subagents group headings (part 2, 1.4): a plain button with the fold arrow (`▾` open,
+`▸` folded) and the title padded across the row. Element ids `bg-head-<id>` (the row) and `bg-fold-<id>` (the arrow);
+pressing the arrow toggles `<id>` in state key `bgFolded` (a list); a folded heading draws nothing under it.
+- `Servers · <up> of <all> up` (plus ` · <n> ⚠` as in the header), plain bold, only when ports are watched. Id `servers`.
+- `Tests · <n> running`, white bold on a filled blue row, only when at least one run is drawn (n counts drawn runs,
+  a nested surefire run not counted). Id `tests`.
+Rows under a heading are indented 2 columns.
+
+Port groups (under `Servers`; groups with something up or foreign first, in group order, then the idle ones):
 - A row: the label in a column as wide as the longest label (at most 12, truncated at the end), coloured with the theme colour `permission` when the label is `debug`; then one chip per port, wrapped as needed, two columns apart.
 - Chip = a plain button with element id `bg-port-<port>`, text:
   - up: `:<port> ●` then a space and the age (`ago(minutes)`); the dot is coloured `success`, or `permission` for the `debug` label. Example `:8090 ● 3h05m`.
@@ -703,15 +711,16 @@ Port groups (one block per group from the port grouping, in group order):
   - without: `:<port> · nothing listening`, dim;
   - foreign also: `<image> holds the port, so the <label> server cannot start on it.` in colour `warning`, wrapped;
   - up and label not `debug`, and the surface offers a `Link` element: a link to `http://localhost:<port>`. No link for idle or foreign ports.
-- Idle groups: a group is idle when every port in it is idle (a foreign port makes it not idle). When at least one group is idle, a plain dim button `bg-idle` follows the groups: `▾ hide <n> idle` while shown, `▸ <n> idle` while hidden; pressing toggles state key `bgHideIdle`. While hidden, idle groups are not drawn.
+- Idle groups: a group is idle when every port in it is idle (a foreign port makes it not idle). When at least one group is idle, a plain dim button `bg-idle` follows the other groups and heads the idle ones: `▸ <n> idle: <labels, comma-separated>` while hidden (truncated), `▾ <n> idle` while shown, the idle groups under it; pressing toggles state key `bgHideIdle`, true (hidden) by default.
 
-Test runs (after the groups):
-- A dim bold heading `Tests`, only when at least one run exists.
-- One row per run: a `◐` in colour `suggestion`; the text `<label>` plus ` ×<count>` when count > 1 (truncated); when progress has a total and done ≤ total, a 10-cell bar from `planCells` in the configured `barStyle` with the configured band colour's palette, not live, tick 0; then dim progress text `<done>/<total>` (when the total applies) or `<done>`; then the age as above.
+Test runs (under `Tests`):
+- A `surefire` run while an `mvn test` run exists is the same Maven run: it is drawn under the `mvn test` row, not as a run of its own.
+- One row per run: a `◐` in colour `suggestion`; the text `<label>` plus ` ×<count>` when count > 1 (truncated); the age as above, right-aligned.
+- Under a row, indented 2, when it has something to say: for `mvn test` with a nested surefire run, dim `└ surefire` plus ` ×<count>` when count > 1, plus ` ·` when it has progress; for a surefire run of its own, nothing before the progress. Then the progress of the surefire run, if any: when it has a total and done ≤ total, a 10-cell bar from `planCells` in the configured `barStyle` with the configured band colour's palette, not live, tick 0 (element id `bar-<key>`), and dim `<done>/<total> tests`; else dim `<done> tests done`. Example `└ surefire ×3 · ▰▰▰▰▰▰▰▰▱▱ 30/40 tests`.
 
 Header right text:
 - When any port is watched: `<up> of <all> up`, plus ` · <n> ⚠` when n > 0 ports are foreign. Example `1 of 5 up · 1 ⚠`.
-- Else, when runs exist: the number of runs. Else empty.
+- Else, when runs exist: the number of drawn runs (as in the `Tests` heading). Else empty.
 
 Empty state: no groups (no watched ports) and no runs: dim `Nothing running in the background.` With watched ports configured the groups always show (all idle when nothing runs).
 
@@ -736,7 +745,7 @@ Section visibility: drawn when `showBackground` is on; foldable by its header li
   - `Worktree`: `yes` or `no`.
   - `Main repo`: only when known; the path with the home folder replaced by `~`, cut at the end with an ellipsis to the larger of 8 and (inner width − 11) characters; the text element also truncates from the start if it still overflows.
 
-Element ids `bg-port-<port>`, `bg-idle`, `git-base`, `git-worktree`, `git-main` (and a details container per open port) are not used by any kept test; they are the ids the rewritten register tests should use.
+Element ids `bg-port-<port>`, `bg-idle`, `bg-head-<id>`, `bg-fold-<id>`, `git-base`, `git-worktree`, `git-main` (and a details container per open port) are not used by any kept test; they are the ids the rewritten register tests should use.
 
 ---
 

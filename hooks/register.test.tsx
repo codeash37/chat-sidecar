@@ -988,31 +988,41 @@ test('P3#5: a debug port uses the permission colour and has no link', { options:
   expect(await ui.find({ type: 'Link' })).toBeUndefined()
 })
 
-test('P3#6: idle groups fold away and back', { options: only('background') }, async ($, on) => {
+test('P3#6: a Servers heading; idle groups start folded to one line naming them, open under it, and the heading folds all', { options: only('background') }, async ($, on) => {
   const { world, clock } = seat(on)
   linux(world, {})
   await start($)
   await clock.settle()
   const ui = await $.ui.mount(pane())
-  expect((await ui.find({ key: 'bg-idle' }))?.text).toBe('▾ hide 3 idle')
-  await ui.press({ key: 'bg-idle' })
-  expect((await ui.find({ key: 'bg-idle' }))?.text).toBe('▸ 3 idle')
+  const head = await ui.find({ key: 'bg-head-servers' })
+  expect(head?.text.trim()).toBe('▾ Servers · 0 of 5 up')
+  expect(head?.props.backgroundColor).toBeUndefined()
+  expect((await ui.find({ key: 'bg-idle' }))?.text).toBe('▸ 3 idle: frontend, debug, backend')
   expect(await ui.find({ key: 'bg-port-8090' })).toBeUndefined()
   await ui.press({ key: 'bg-idle' })
-  expect((await ui.find({ key: 'bg-idle' }))?.text).toBe('▾ hide 3 idle')
+  expect((await ui.find({ key: 'bg-idle' }))?.text).toBe('▾ 3 idle')
   expect(await ui.find({ key: 'bg-port-8090' })).toBeDefined()
+  await ui.press({ key: 'bg-fold-servers' })
+  expect((await ui.find({ key: 'bg-head-servers' }))?.text.trim()).toBe('▸ Servers · 0 of 5 up')
+  expect(await ui.find({ key: 'bg-idle' })).toBeUndefined()
+  expect(await ui.find({ key: 'bg-port-8090' })).toBeUndefined()
 })
 
 const FORK = (pid: number) => `${pid} java /usr/bin/java -jar /proj/target/surefire/surefirebooter${pid}.jar /proj/target/surefire`
 
-test('P3#7: test runs: a Tests heading, the forks counted, the age turning yellow then red; a server stays dim', { options: only('background') }, async ($, on) => {
+test('P3#7: test runs: a filled Tests heading, the forks counted, the age turning yellow then red; a server stays dim', { options: only('background') }, async ($, on) => {
   const { world, clock } = seat(on)
   linux(world, { 8090: ['java', 1] }, [FORK(11), FORK(12), FORK(13)])
   await start($)
   await clock.settle()
   const ui = await $.ui.mount(pane())
-  expect(await allText(ui)).toContain('Tests')
+  const head = await ui.find({ key: 'bg-head-tests' })
+  expect(head?.text.trim()).toBe('▾ Tests · 1 running')
+  expect(head?.props.backgroundColor).toBe('blue')
   expect(await allText(ui)).toContain('backend tests (surefire) ×3')
+  await ui.press({ key: 'bg-fold-tests' })
+  expect(await allText(ui)).not.toContain('backend tests (surefire)')
+  await ui.press({ key: 'bg-fold-tests' })
   const ageOf = async (m: string) => (await ui.findAll({ type: 'Text' })).filter(t => t.text === m || t.text === ` ${m}`)
   await clock.advance(16 * 60_000)
   let ages = await ageOf('16m')
@@ -1027,7 +1037,7 @@ test('P3#7: test runs: a Tests heading, the forks counted, the age turning yello
 
 const MVN = '20 java /usr/bin/java -classpath /m/boot/plexus-classworlds.jar -Dmaven.multiModuleProjectDirectory=/proj org.codehaus.plexus.classworlds.launcher.Launcher test'
 
-test('P3#8: a remembered total draws a bar in the bar style and done/total; none, only the count', { options: { ...only('background'), barStyle: 'segments' } }, async ($, on) => {
+test('P3#8: surefire nests under mvn test as one run; a remembered total draws a bar in the bar style and done/total tests', { options: { ...only('background'), barStyle: 'segments' } }, async ($, on) => {
   const { world, clock } = seat(on, { store: { 'total:/proj': 40 } })
   linux(world, {}, [MVN, FORK(11)])
   world.dirs['/proj/target/surefire-reports'] = ['A', 'B', 'C'].map(n => ({ name: `com.x.${n}Test.txt`, kind: 'file' as const, size: 1, mtimeMs: NOW + 1000 }))
@@ -1035,11 +1045,16 @@ test('P3#8: a remembered total draws a bar in the bar style and done/total; none
   await start($)
   await clock.settle()
   const ui = await $.ui.mount(pane())
+  expect((await ui.find({ key: 'bg-head-tests' }))?.text.trim()).toBe('▾ Tests · 1 running')
+  const texts = await textsOf(ui)
+  expect(texts).toContain('mvn test')
+  expect(texts).toContain('└ surefire ·')
+  expect(texts).not.toContain('backend tests (surefire)')
   expect((await ui.find({ key: 'bar-proc:backend tests (surefire)' }))?.text).toBe('▰▰▰▰▰▰▰▰▱▱')
-  expect(await allText(ui)).toContain('30/40')
+  expect(texts).toContain('30/40 tests')
 })
 
-test('P3#8: with no remembered total only the count shows', { options: only('background') }, async ($, on) => {
+test('P3#8: with no remembered total only the count shows, in words', { options: only('background') }, async ($, on) => {
   const { world, clock } = seat(on)
   linux(world, {}, [MVN, FORK(11)])
   world.dirs['/proj/target/surefire-reports'] = [{ name: 'com.x.ATest.txt', kind: 'file', size: 1, mtimeMs: NOW + 1000 }]
@@ -1048,7 +1063,7 @@ test('P3#8: with no remembered total only the count shows', { options: only('bac
   await clock.settle()
   const ui = await $.ui.mount(pane())
   expect(await ui.find({ key: 'bar-proc:backend tests (surefire)' })).toBeUndefined()
-  expect((await textsOf(ui)).includes('30')).toBe(true)
+  expect(await textsOf(ui)).toContain('30 tests done')
 })
 
 test('P3#9: off before start: no scan and no git in 60 s', async ($, on) => {

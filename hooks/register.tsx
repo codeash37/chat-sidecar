@@ -62,7 +62,8 @@ import {
   withStep,
   wrap,
 } from './helpers'
-import { DEFAULT_ORDER, DEFAULT_PORTS, SECTION_IDS, SHOW_FIELD, ago, level, settings } from './parse'
+import type { PortGroup } from './helpers'
+import { DEFAULT_ORDER, DEFAULT_PORTS, SECTION_IDS, SHOW_FIELD, SUREFIRE, ago, level, settings } from './parse'
 import type { SectionId, Settings } from './parse'
 import {
   registerTasks,
@@ -163,7 +164,8 @@ const tasksAtom = atom({ plugin: 'chat-sidecar', key: 'tasks' } as const, [] as 
 const listenersAtom = atom({ plugin: 'chat-sidecar', key: 'listeners' } as const, [] as Listener[], { shape: 'v3' })
 const gitAtom = atom({ plugin: 'chat-sidecar', key: 'git' } as const, null as GitInfo | null)
 const bgOpenAtom = atom({ plugin: 'chat-sidecar', key: 'bgOpen' } as const, null as number | null)
-const bgHideIdleAtom = atom({ plugin: 'chat-sidecar', key: 'bgHideIdle' } as const, false)
+const bgHideIdleAtom = atom({ plugin: 'chat-sidecar', key: 'bgHideIdle' } as const, true)
+const bgFoldedAtom = atom({ plugin: 'chat-sidecar', key: 'bgFolded' } as const, [] as readonly string[])
 const offAtom = atom({ plugin: 'chat-sidecar', key: 'off' } as const, false)
 const hiddenAtom = atom({ plugin: 'chat-sidecar', key: 'hidden' } as const, false)
 const foldedAtom = atom({ plugin: 'chat-sidecar', key: 'folded' } as const, [] as readonly string[])
@@ -767,6 +769,21 @@ function spread(els: Els, left: RenderElement, right: RenderElement | null, key?
   )
 }
 
+type TextLook = { color?: string; bold?: boolean }
+
+/** A group heading as Subagents draws it: the fold arrow pressable, the title across the row, filled blue for work running now. */
+function groupHeading(els: Els, inner: number, g: { headKey: string; foldKey: string; title: string; folded: boolean; look: TextLook; isFilled: boolean; onPress: () => void }) {
+  const { Box, Text, Button } = els
+  return (
+    <Box key={g.headKey} flexDirection="row" width="100%" backgroundColor={g.isFilled ? 'blue' : undefined}>
+      <Button key={g.foldKey} plain onPress={g.onPress}>
+        <Text {...g.look}>{g.folded ? '▸ ' : '▾ '}</Text>
+      </Button>
+      <Text {...g.look}>{g.title.padEnd(Math.max(0, inner - 2))}</Text>
+    </Box>
+  )
+}
+
 // ---- Drawing: sections ----
 
 type View = {
@@ -971,7 +988,7 @@ async function toggleIn($: EngineInterface, field: 'expanded' | 'folded', id: st
 
 async function subagentsSection($: EngineInterface, v: View): Promise<{ count: string; body: RenderElement }> {
   const { els, inner } = v
-  const { Box, Text, Button } = els
+  const { Box } = els
   const cards = await read($, cardsAtom)
   const view = await read($, cardsViewAtom)
   const tick = await read($, clockAtom)
@@ -992,15 +1009,9 @@ async function subagentsSection($: EngineInterface, v: View): Promise<{ count: s
           const folded = view.folded.includes(g.id)
           const isRun = g.id === 'running'
           const look = isRun ? { color: 'white', bold: true } : g.id === 'stopped' ? { color: 'error', bold: true } : { bold: true }
-          const heading = `${g.title} · ${g.cards.length}`
           return (
             <Box key={`group-box-${g.id}`} flexDirection="column">
-              <Box key={`head-${g.id}`} flexDirection="row" width="100%" backgroundColor={isRun ? 'blue' : undefined}>
-                <Button key={`group-${g.id}`} plain onPress={() => toggleIn($, 'folded', g.id)}>
-                  <Text {...look}>{folded ? '▸ ' : '▾ '}</Text>
-                </Button>
-                <Text {...look}>{heading.padEnd(Math.max(0, inner - 2))}</Text>
-              </Box>
+              {groupHeading(els, inner, { headKey: `head-${g.id}`, foldKey: `group-${g.id}`, title: `${g.title} · ${g.cards.length}`, folded, look, isFilled: isRun, onPress: () => void toggleIn($, 'folded', g.id) })}
               {folded ? null : g.cards.map(c => cardEl($, v, c, tick, view, live.cfg.barStyle, cards))}
             </Box>
           )
@@ -1199,6 +1210,9 @@ async function skillsSection($: EngineInterface, v: View): Promise<{ count: stri
 
 const AGE_LOOK = { ok: { dimColor: true }, warning: { color: 'warning' }, error: { color: 'error', bold: true } } as const
 
+/** The label parse.ts gives the Maven launcher: the surefire forks of its run are drawn under it, as one run. */
+const MVN_TEST = 'mvn test'
+
 async function backgroundSection($: EngineInterface, v: View): Promise<{ count: string; body: RenderElement }> {
   const { els, inner } = v
   const { Box, Text, Button } = els
@@ -1206,93 +1220,129 @@ async function backgroundSection($: EngineInterface, v: View): Promise<{ count: 
   const list = await read($, listenersAtom)
   const open = await read($, bgOpenAtom)
   const hideIdle = await read($, bgHideIdleAtom)
+  const folded = await read($, bgFoldedAtom)
   const cfg = live.cfg
   const groups = portGroups(cfg.watched, list.filter(l => l.port !== undefined))
   const runs = list.filter(l => l.port === undefined)
+  const mvn = runs.find(r => r.label === MVN_TEST)
+  const fork = mvn ? runs.find(r => r.label === SUREFIRE) : undefined
+  const top = runs.filter(r => r !== fork)
   const allPorts = groups.flatMap(g => g.ports)
   const up = allPorts.filter(p => p.state === 'up').length
   const foreign = allPorts.filter(p => p.state === 'foreign').length
-  const count = allPorts.length > 0 ? `${up} of ${allPorts.length} up${foreign > 0 ? ` · ${foreign} ⚠` : ''}` : runs.length > 0 ? String(runs.length) : ''
+  const portCount = `${up} of ${allPorts.length} up${foreign > 0 ? ` · ${foreign} ⚠` : ''}`
+  const count = allPorts.length > 0 ? portCount : top.length > 0 ? String(top.length) : ''
   if (groups.length === 0 && runs.length === 0) return { count, body: <Text dimColor>{TEXT.nothingBg}</Text> }
   const labelW = Math.min(12, Math.max(...groups.map(g => g.label.length), 1))
-  const idleGroups = groups.filter(g => g.ports.every(p => p.state === 'idle'))
+  const isIdle = (g: PortGroup) => g.ports.every(p => p.state === 'idle')
+  const idle = groups.filter(isIdle)
   const palette = PALETTES[cfg.bandColor]
+  const heading = (id: string, title: string, isFilled: boolean) =>
+    groupHeading(els, inner, {
+      headKey: `bg-head-${id}`,
+      foldKey: `bg-fold-${id}`,
+      title,
+      folded: folded.includes(id),
+      look: isFilled ? { color: 'white', bold: true } : { bold: true },
+      isFilled,
+      onPress: () => void update($, bgFoldedAtom, f => (f.includes(id) ? f.filter(x => x !== id) : [...f, id])),
+    })
+  const groupEl = (g: PortGroup) => {
+    const isDebug = g.label === 'debug'
+    const detail = g.ports.find(p => p.port === open)
+    return (
+      <Box key={`bg-group-${g.label}`} flexDirection="column">
+        <Box flexDirection="row">
+          <Box width={labelW + 1} flexShrink={0}>
+            <Text color={isDebug ? 'permission' : undefined} wrap="truncate-end">
+              {cut(g.label, labelW)}
+            </Text>
+          </Box>
+          <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+            {g.ports.map(p => (
+              <Button key={`bg-port-${p.port}`} plain onPress={() => void update($, bgOpenAtom, o => (o === p.port ? null : p.port))}>
+                {p.state === 'up' ? (
+                  <Text>
+                    {`:${p.port} `}
+                    <Text color={isDebug ? 'permission' : 'success'}>●</Text>
+                    <Text {...AGE_LOOK[level(p.entry!, cfg.age)]}>{` ${ago(p.entry!.minutes)}`}</Text>
+                  </Text>
+                ) : p.state === 'idle' ? (
+                  <Text dimColor>{`:${p.port} ○`}</Text>
+                ) : (
+                  <Text color="warning">{`:${p.port} ⚠ ${bareImage(p.entry!.image)}`}</Text>
+                )}
+              </Button>
+            ))}
+          </Box>
+        </Box>
+        {detail ? (
+          <Box key={`bg-detail-${detail.port}`} flexDirection="column" paddingLeft={2}>
+            <Text dimColor wrap="truncate-end">
+              {detail.entry ? `:${detail.port} · ${detail.entry.image} · pid ${detail.entry.pid}` : `:${detail.port} · nothing listening`}
+            </Text>
+            {detail.state === 'foreign'
+              ? wrap(`${detail.entry!.image} holds the port, so the ${g.label} server cannot start on it.`, inner - 4).map(l => <Text color="warning">{l}</Text>)
+              : null}
+            {detail.state === 'up' && !isDebug && Link ? <Link href={`http://localhost:${detail.port}`} label={`http://localhost:${detail.port}`} /> : null}
+          </Box>
+        ) : null}
+      </Box>
+    )
+  }
+  const times = (r: Listener) => (r.count > 1 ? ` ×${r.count}` : '')
+  // under its run: `└ surefire` when nested under Maven, then the bar and the count in words
+  const moreEl = (r: Listener, lead: string) => {
+    const p = r.progress
+    const total = p?.total
+    const hasTotal = p !== undefined && total !== undefined && p.done <= total
+    return (
+      <Box key={`run-more-${r.key}`} flexDirection="row" columnGap={1} paddingLeft={2}>
+        {lead ? <Text dimColor wrap="truncate-end">{lead}</Text> : null}
+        {hasTotal ? cellsEl(els, planCells(cfg.barStyle, { done: p.done, total, isLive: false, barW: 10, tick: 0, palette }), `bar-${r.key}`) : null}
+        {p ? <Text dimColor>{hasTotal ? `${p.done}/${total} tests` : `${p.done} tests done`}</Text> : null}
+      </Box>
+    )
+  }
+  const runEl = (r: Listener) => (
+    <Box key={`run-${r.key}`} flexDirection="column">
+      {spread(
+        els,
+        <Box flexDirection="row" columnGap={1}>
+          <Text color="suggestion">◐</Text>
+          <Box flexShrink={1}>
+            <Text wrap="truncate-end">{`${r.label}${times(r)}`}</Text>
+          </Box>
+        </Box>,
+        <Text {...AGE_LOOK[level(r, cfg.age)]}>{ago(r.minutes)}</Text>,
+      )}
+      {r === mvn && fork ? moreEl(fork, `└ surefire${times(fork)}${fork.progress ? ' ·' : ''}`) : r.progress ? moreEl(r, '') : null}
+    </Box>
+  )
   return {
     count,
     body: (
       <Box flexDirection="column">
-        {groups.map(g => {
-          const isIdle = idleGroups.includes(g)
-          if (isIdle && hideIdle) return null
-          const isDebug = g.label === 'debug'
-          const detail = g.ports.find(p => p.port === open)
-          return (
-            <Box key={`bg-group-${g.label}`} flexDirection="column">
-              <Box flexDirection="row">
-                <Box width={labelW + 1} flexShrink={0}>
-                  <Text color={isDebug ? 'permission' : undefined} wrap="truncate-end">
-                    {cut(g.label, labelW)}
-                  </Text>
-                </Box>
-                <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-                  {g.ports.map(p => (
-                    <Button key={`bg-port-${p.port}`} plain onPress={() => void update($, bgOpenAtom, o => (o === p.port ? null : p.port))}>
-                      {p.state === 'up' ? (
-                        <Text>
-                          {`:${p.port} `}
-                          <Text color={isDebug ? 'permission' : 'success'}>●</Text>
-                          <Text {...AGE_LOOK[level(p.entry!, cfg.age)]}>{` ${ago(p.entry!.minutes)}`}</Text>
-                        </Text>
-                      ) : p.state === 'idle' ? (
-                        <Text dimColor>{`:${p.port} ○`}</Text>
-                      ) : (
-                        <Text color="warning">{`:${p.port} ⚠ ${bareImage(p.entry!.image)}`}</Text>
-                      )}
-                    </Button>
-                  ))}
-                </Box>
-              </Box>
-              {detail ? (
-                <Box key={`bg-detail-${detail.port}`} flexDirection="column" paddingLeft={2}>
-                  <Text dimColor wrap="truncate-end">
-                    {detail.entry ? `:${detail.port} · ${detail.entry.image} · pid ${detail.entry.pid}` : `:${detail.port} · nothing listening`}
-                  </Text>
-                  {detail.state === 'foreign'
-                    ? wrap(`${detail.entry!.image} holds the port, so the ${g.label} server cannot start on it.`, inner - 2).map(l => <Text color="warning">{l}</Text>)
-                    : null}
-                  {detail.state === 'up' && !isDebug && Link ? <Link href={`http://localhost:${detail.port}`} label={`http://localhost:${detail.port}`} /> : null}
-                </Box>
-              ) : null}
-            </Box>
-          )
-        })}
-        {idleGroups.length > 0 ? (
-          <Button key="bg-idle" plain onPress={() => void update($, bgHideIdleAtom, h => !h)}>
-            <Text dimColor>{hideIdle ? `▸ ${idleGroups.length} idle` : `▾ hide ${idleGroups.length} idle`}</Text>
-          </Button>
+        {groups.length > 0 ? heading('servers', `Servers · ${portCount}`, false) : null}
+        {groups.length > 0 && !folded.includes('servers') ? (
+          <Box flexDirection="column" paddingLeft={2}>
+            {groups.filter(g => !isIdle(g)).map(groupEl)}
+            {idle.length > 0 ? (
+              <Button key="bg-idle" plain onPress={() => void update($, bgHideIdleAtom, h => !h)}>
+                <Text dimColor wrap="truncate-end">
+                  {hideIdle ? `▸ ${idle.length} idle: ${idle.map(g => g.label).join(', ')}` : `▾ ${idle.length} idle`}
+                </Text>
+              </Button>
+            ) : null}
+            {hideIdle ? null : idle.map(groupEl)}
+          </Box>
         ) : null}
-        {runs.length > 0 ? (
-          <Text dimColor bold>
-            Tests
-          </Text>
+        {top.length > 0 ? heading('tests', `Tests · ${top.length} running`, true) : null}
+        {top.length > 0 && !folded.includes('tests') ? (
+          <Box flexDirection="column" paddingLeft={2}>
+            {top.map(runEl)}
+          </Box>
         ) : null}
-        {runs.map(r => {
-          const total = r.progress?.total
-          const hasTotal = r.progress !== undefined && total !== undefined && r.progress.done <= total
-          return (
-            <Box key={`run-${r.key}`} flexDirection="row" columnGap={1}>
-              <Text color="suggestion">◐</Text>
-              <Box flexShrink={1}>
-                <Text wrap="truncate-end">{`${r.label}${r.count > 1 ? ` ×${r.count}` : ''}`}</Text>
-              </Box>
-              {hasTotal
-                ? cellsEl(els, planCells(cfg.barStyle, { done: r.progress!.done, total: total!, isLive: false, barW: 10, tick: 0, palette }), `bar-${r.key}`)
-                : null}
-              {r.progress ? <Text dimColor>{hasTotal ? `${r.progress.done}/${total}` : String(r.progress.done)}</Text> : null}
-              <Text {...AGE_LOOK[level(r, cfg.age)]}>{ago(r.minutes)}</Text>
-            </Box>
-          )
-        })}
       </Box>
     ),
   }
