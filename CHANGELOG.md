@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.1
 
 - **Background**: grouped like Subagents, under foldable `Servers` and `Tests` headings (Tests filled blue while a run is on). Groups with nothing up start folded into one line that names them; a surefire run sits under the `mvn test` that started it; test counts read `30/40 tests` or `30 tests done` instead of a bare number.
 
