@@ -1054,6 +1054,22 @@ test('P3#8: surefire nests under mvn test as one run; a remembered total draws a
   expect(texts).toContain('30/40 tests')
 })
 
+test('P3#8: surefire under an `mvn install` (not labelled mvn test) is a run of its own, its progress on the line under it', { options: { ...only('background'), barStyle: 'segments' } }, async ($, on) => {
+  const { world, clock } = seat(on, { store: { 'total:/proj': 40 } })
+  linux(world, {}, [MVN.replace(/ test$/, ' install'), FORK(11)])
+  world.dirs['/proj/target/surefire-reports'] = ['A', 'B', 'C'].map(n => ({ name: `com.x.${n}Test.txt`, kind: 'file' as const, size: 1, mtimeMs: NOW + 1000 }))
+  for (const n of ['A', 'B', 'C']) world.files[`/proj/target/surefire-reports/com.x.${n}Test.txt`] = 'Tests run: 10, Failures: 0'
+  await start($)
+  await clock.settle()
+  const ui = await $.ui.mount(pane())
+  const texts = await textsOf(ui)
+  expect(texts).toContain('backend tests (surefire)')
+  expect(texts).not.toContain('mvn test')
+  expect(texts.some(t => t.startsWith('└'))).toBe(false)
+  expect((await ui.find({ key: 'bar-proc:backend tests (surefire)' }))?.text).toBe('▰▰▰▰▰▰▰▰▱▱')
+  expect(texts).toContain('30/40 tests')
+})
+
 test('P3#8: with no remembered total only the count shows, in words', { options: only('background') }, async ($, on) => {
   const { world, clock } = seat(on)
   linux(world, {}, [MVN, FORK(11)])
